@@ -13,8 +13,50 @@
 
 #include "config.h"
 #include "portab.h"
+#ifdef ELF_TOOLCHAIN
+/* MiNTLib isn't available with ELF toolchains, so use our own bindings */
+#include "../bios/super.h"
+
+static __inline__ long gemdos_w(WORD op)
+{
+  register long retvalue __asm__("d0");
+
+  __asm__ volatile
+  (
+    "move.w  %1,-(sp)\n\t"
+    "trap    #1\n\t"
+    "addq.l  #2,sp"
+  : "=r"(retvalue)
+  : "ri"(op)
+  : __CLOBBER_RETURN("d0") "d1", "d2", "a0", "a1", "a2", "cc" AND_MEMORY
+  );
+  return retvalue;
+}
+
+static __inline__ long gemdos_wl(WORD op, const void *arg)
+{
+  register long retvalue __asm__("d0");
+
+  __asm__ volatile
+  (
+    "move.l  %2,-(sp)\n\t"
+    "move.w  %1,-(sp)\n\t"
+    "trap    #1\n\t"
+    "addq.l  #6,sp"
+  : "=r"(retvalue)
+  : "ri"(op), "ri"(arg)
+  : __CLOBBER_RETURN("d0") "d1", "d2", "a0", "a1", "a2", "cc" AND_MEMORY
+  );
+  return retvalue;
+}
+
+#define Cconin()    gemdos_w(0x01)
+#define Cconws(buf) gemdos_wl(0x09, buf)
+void exit(int status) NORETURN;     /* in util/minicrt.S */
+#else
 #include <osbind.h>
 #include <stdlib.h>
+#endif
 
 #ifndef GENERATING_DEPENDENCIES
 /* Defines generated from emutos.map */

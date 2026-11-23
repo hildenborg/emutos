@@ -231,6 +231,9 @@ TOOLCHAIN_PREFIX = m68k-atari-mint-
 TOOLCHAIN_CFLAGS =
 endif
 
+# ELF to TOS executable converter (m68k-atari-elf toolchain only)
+ELF2PRG = $(TOOLCHAIN_PREFIX)prg
+
 # indent flags
 INDENT = indent -kr
 
@@ -254,6 +257,11 @@ OTHERFLAGS = -fomit-frame-pointer -fno-common
 
 # Optimization flags (affects ROM size and execution speed)
 STANDARD_OPTFLAGS = -O2
+ifeq (1,$(ATARI_ELF))
+# Work around a bug in GCC 16.1: with ivopts, -O2 may generate instructions
+# such as "move.w (a0)+,(0,a0,d0.l)", which write to the wrong address.
+STANDARD_OPTFLAGS += -fno-ivopts
+endif
 SMALL_OPTFLAGS = -Os
 BUILD_TOOLS_OPTFLAGS = -O
 OPTFLAGS = $(STANDARD_OPTFLAGS)
@@ -836,7 +844,7 @@ obj/ramtos.h: emutos.img
 #
 
 EMUTOS_PRG = emutos$(UNIQUE).prg
-TOCLEAN += emutos*.prg
+TOCLEAN += emutos*.prg obj/prg.elf
 
 .PHONY: prg
 prg: $(EMUTOS_PRG)
@@ -849,7 +857,14 @@ obj/ramtos.o: emutos.img
 $(EMUTOS_PRG): override DEF += -DTARGET_PRG
 $(EMUTOS_PRG): OPTFLAGS = $(SMALL_OPTFLAGS)
 $(EMUTOS_PRG): obj/minicrt.o obj/boot.o obj/bootram.o obj/ramtos.o
+ifeq (1,$(ATARI_ELF))
+	$(LD) $+ -lgcc -Wl,-T,tools/atariprg.ld,--emit-relocs,--no-warn-rwx-segments -o obj/prg.elf
+	$(ELF2PRG) obj/prg.elf $@ || { rm -f $@; false; }
+else ifeq (1,$(ELF))
+	$(error $@ can't be built with ELF=1, use ATARI_ELF=1 or the MiNT toolchain)
+else
 	$(LD) $+ -lgcc -o $@ -s
+endif
 
 #
 # emu256.prg

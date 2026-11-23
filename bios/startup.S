@@ -236,6 +236,15 @@ _main:
 # define OSXH_68060     0
 # define OSXH_68080     0
 # define OSXH_COLDFIRE  0
+#elif defined(TARGET_TF536)
+# define OSXH_68000     0
+# define OSXH_68010     0
+# define OSXH_68020     0
+# define OSXH_68030     (1<<3)
+# define OSXH_68040     0
+# define OSXH_68060     0
+# define OSXH_68080     0
+# define OSXH_COLDFIRE  0
 #elif defined(MACHINE_M548X)
 # define OSXH_68000     0
 # define OSXH_68010     0

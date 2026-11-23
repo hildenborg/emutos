@@ -1,0 +1,9 @@
+# atarielf.specs - GCC specs for building EmuTOS with m68k-atari-elf
+#
+# The specs file installed with that toolchain adds options to the linker
+# command line (including its own linker script), to produce TOS executables.
+# EmuTOS has its own linker script, so reset the linker options to nothing.
+
+*link:
+
+

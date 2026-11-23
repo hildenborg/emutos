@@ -11,6 +11,14 @@ the generated binaries are just too large.  This is also the case for many
 binaries built with versions of GCC *later* than 4.8.4; in fact, as of the
 time of writing, 4.8.4 seems to produce the most compact binaries.
 
+ROM, cartridge and floppy images can also be built with ELF toolchains:
+    make 512 ELF=1          (m68k-elf toolchain)
+    make 512 ATARI_ELF=1    (m68k-atari-elf toolchain)
+If the toolchain isn't in your PATH, specify its location explicitly, e.g.
+    make 512 ATARI_ELF=1 \
+      TOOLCHAIN_PREFIX=$HOME/toolchain/m68k-atari-elf/bin/m68k-atari-elf-
+The prg targets still require the m68k-atari-mint toolchain.
+
 You will also need GNU make (tested with make 3.81 & 4.2.1).
 
 

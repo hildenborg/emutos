@@ -394,6 +394,25 @@
 #endif
 
 /*
+ * Defaults for the TF536 target.
+ * This is a variant of the 256 target, optimized for speed on 68030.
+ */
+#ifdef TARGET_TF536
+/* bios_init() never enables the blitter for a 68030 on ST/STe hardware */
+# ifndef CONF_WITH_BLITTER
+#  define CONF_WITH_BLITTER 0
+# endif
+/* SFP004 is only detected on 68000/68010 */
+# ifndef CONF_WITH_SFP004
+#  define CONF_WITH_SFP004 0
+# endif
+/* Only useful on emulators, so use the ROM space for faster code instead */
+# ifndef DETECT_NATIVE_FEATURES
+#  define DETECT_NATIVE_FEATURES 0
+# endif
+#endif
+
+/*
  * Defaults for the 256 target.
  * This target is only useful on (Mega)STe hardware, or for checking
  * language-dependent features under Hatari.  We disable features that

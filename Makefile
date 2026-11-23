@@ -49,6 +49,7 @@ help:
 	@echo "version display the EmuTOS version"
 	@echo "192     etos192$(UNIQUE).img, EmuTOS ROM padded to size 192 KB"
 	@echo "256     etos256$(UNIQUE).img, EmuTOS ROM padded to size 256 KB"
+	@echo "tf536   $(ROM_TF536), EmuTOS ROM 256 KB optimized for speed on 68030"
 	@echo "512     etos512$(UNIQUE).img, EmuTOS ROM padded to size 512 KB"
 	@echo "1024    etos1024$(UNIQUE).img, EmuTOS ROM padded to size 1024 KB"
 	@echo "aranym  $(ROM_ARANYM), optimized for ARAnyM"
@@ -205,10 +206,25 @@ NODEP += %.c %.h %.pot
 # Override with 1 to use the ELF toolchain instead of the MiNT one
 ELF = 0
 
-ifeq (1,$(ELF))
+# Override with 1 to use the m68k-atari-elf toolchain instead of the MiNT one.
+# If it isn't in the PATH, also override TOOLCHAIN_PREFIX with the full path,
+# e.g. TOOLCHAIN_PREFIX=$HOME/toolchain/m68k-atari-elf/bin/m68k-atari-elf-
+ATARI_ELF = 0
+
+TOOLCHAIN_LDFLAGS =
+
+ELF_CFLAGS = -fleading-underscore -Wa,--register-prefix-optional -fno-reorder-functions --param=min-pagesize=0 -DELF_TOOLCHAIN
+
+ifeq (1,$(ATARI_ELF))
+# Atari ELF toolchain
+TOOLCHAIN_PREFIX = m68k-atari-elf-
+TOOLCHAIN_CFLAGS = $(ELF_CFLAGS)
+# Cancel the linker options it normally uses to produce TOS executables
+TOOLCHAIN_LDFLAGS = -specs=tools/atarielf.specs
+else ifeq (1,$(ELF))
 # Standard ELF toolchain
 TOOLCHAIN_PREFIX = m68k-elf-
-TOOLCHAIN_CFLAGS = -fleading-underscore -Wa,--register-prefix-optional -fno-reorder-functions --param=min-pagesize=0 -DELF_TOOLCHAIN
+TOOLCHAIN_CFLAGS = $(ELF_CFLAGS)
 else
 # MiNT toolchain
 TOOLCHAIN_PREFIX = m68k-atari-mint-
@@ -223,7 +239,7 @@ AR = $(TOOLCHAIN_PREFIX)ar
 ARFLAGS = rc
 
 # Linker with relocation information and binary output (image)
-LD = $(CC) $(MULTILIBFLAGS) -nostartfiles -nostdlib
+LD = $(CC) $(MULTILIBFLAGS) $(TOOLCHAIN_LDFLAGS) -nostartfiles -nostdlib
 LIBS = -lgcc
 LDFLAGS = -Wl,-T,obj/emutospp.ld
 PCREL_LDFLAGS = -Wl,--oformat=binary,-Ttext=0,--entry=0
@@ -550,6 +566,43 @@ NODEP += 256
 256:
 	$(MAKE) DEF='$(DEF)' OPTFLAGS='$(OPTFLAGS)' UNIQUE=$(UNIQUE) ROMSIZE=$(ROMSIZE) ROM_PADDED=$(ROM_PADDED) $(ROM_PADDED) REF_OS=TOS206
 	@printf "$(LOCALCONFINFO)"
+
+#
+# TF536: 256kB Image optimized for speed on 68030 (won't run on 68000)
+#
+# There isn't enough room to compile everything for speed, so this is only
+# done for TF536_SPEED_SRC; other sources are optimized for size as usual.
+# The flags below disable the -O2 optimizations which mostly make the code
+# bigger. This doesn't only save ROM space: in benchmarks, it was generally
+# as fast as or faster than plain -O2, probably because the 68030
+# instruction cache is only 256 bytes.
+#
+
+ROM_TF536 = emutos-tf536$(UNIQUE).img
+TF536_SPEED_OPTFLAGS = -O2 -fno-reorder-blocks -fno-inline-small-functions \
+  -fno-ipa-cp -fno-tree-pre -fno-tree-vectorize \
+  -fno-align-functions -fno-align-loops -fno-align-jumps
+TF536_SPEED_SRC = $(vdi_src) $(bdos_src) $(util_src) conout.c vt52.c
+
+.PHONY: tf536
+NODEP += tf536
+tf536: UNIQUE = $(COUNTRY)
+tf536: OPTFLAGS = $(SMALL_OPTFLAGS)
+tf536: override DEF += -DTARGET_256 -DTARGET_TF536
+tf536: CPUFLAGS = -m68030
+tf536: ROMSIZE = 256
+tf536: ROM_PADDED = $(ROM_TF536)
+tf536:
+	@echo "# Building TF536 EmuTOS into $(ROM_PADDED)"
+	$(MAKE) TF536=1 CPUFLAGS='$(CPUFLAGS)' DEF='$(DEF)' OPTFLAGS='$(OPTFLAGS)' UNIQUE=$(UNIQUE) ROMSIZE=$(ROMSIZE) ROM_PADDED=$(ROM_PADDED) $(ROM_PADDED) REF_OS=TOS206
+	@printf "$(LOCALCONFINFO)"
+
+ifeq (1,$(TF536))
+# This one really matters for speed, but it's unknown to GCC < 7
+TF536_SPEED_OPTFLAGS += $(shell $(CC) -fno-code-hoisting -E -x c /dev/null >/dev/null 2>&1 && echo -fno-code-hoisting)
+
+$(patsubst %,obj/%.o,$(basename $(TF536_SPEED_SRC))): override OPTFLAGS = $(TF536_SPEED_OPTFLAGS)
+endif
 
 #
 # 512kB Image (for TT or Falcon; also usable for ST/STe under Hatari)

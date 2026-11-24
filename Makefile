@@ -257,11 +257,6 @@ OTHERFLAGS = -fomit-frame-pointer -fno-common
 
 # Optimization flags (affects ROM size and execution speed)
 STANDARD_OPTFLAGS = -O2
-ifeq (1,$(ATARI_ELF))
-# Work around a bug in GCC 16.1: with ivopts, -O2 may generate instructions
-# such as "move.w (a0)+,(0,a0,d0.l)", which write to the wrong address.
-STANDARD_OPTFLAGS += -fno-ivopts
-endif
 SMALL_OPTFLAGS = -Os
 BUILD_TOOLS_OPTFLAGS = -O
 OPTFLAGS = $(STANDARD_OPTFLAGS)

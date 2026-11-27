@@ -42,7 +42,7 @@ extern UBYTE bootflags;
 #define BOOTFLAG_SKIP_AUTO_ACC 0x04
 
 /* Video RAM stuff */
-#if CONF_WITH_VIDEL
+#if CONF_WITH_VIDEL || CONF_WITH_STE_INTERLACE
 extern LONG video_ram_size;
 extern void *video_ram_addr;
 #endif
@@ -89,6 +89,7 @@ void get_pixel_size(WORD *width,WORD *height);
 int rez_changeable(void);
 WORD check_moderez(WORD moderez);
 void initialise_palette_registers(WORD rez,WORD mode);
+WORD logical_rez(void);     /* Getrez(), or ST_LOW_LACE/ST_MEDIUM_LACE if interlaced */
 
 /* RAM-copies of the ROM-fontheaders. See bios/fntxxx.c */
 extern struct font_head fon6x6;

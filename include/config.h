@@ -1099,6 +1099,24 @@
 #endif
 
 /*
+ * Set CONF_WITH_STE_INTERLACE to 1 to support the interlaced resolutions
+ * ST low interlaced (320x400) and ST medium interlaced (640x400) on the STe.
+ * They need the STINT VSync delay board, which delays VSync by half a line
+ * in the fields selected by YM2149 port A bit 6.
+ */
+#ifndef CONF_WITH_STE_INTERLACE
+# define CONF_WITH_STE_INTERLACE (CONF_WITH_STE_SHIFTER && CONF_WITH_YM2149)
+#endif
+
+/*
+ * Set CONF_STE_INTERLACE_SWAP to 1 if the TV shows the two fields of the
+ * interlaced resolutions in the wrong order (every pair of lines swapped).
+ */
+#ifndef CONF_STE_INTERLACE_SWAP
+# define CONF_STE_INTERLACE_SWAP 0
+#endif
+
+/*
  * Set CONF_WITH_TT_SHIFTER to 1 to enable support for TT Shifter
  */
 #ifndef CONF_WITH_TT_SHIFTER
@@ -2185,6 +2203,15 @@
 # endif
 # if CONF_WITH_VIDEL
 #  error CONF_WITH_VIDEL requires CONF_WITH_ATARI_VIDEO.
+# endif
+#endif
+
+#if CONF_WITH_STE_INTERLACE
+# if !CONF_WITH_STE_SHIFTER
+#  error CONF_WITH_STE_INTERLACE requires CONF_WITH_STE_SHIFTER.
+# endif
+# if !CONF_WITH_YM2149
+#  error CONF_WITH_STE_INTERLACE requires CONF_WITH_YM2149.
 # endif
 #endif
 

@@ -78,6 +78,11 @@
         .extern _falcon_shadow_count
 #endif
         .extern _screenpt
+#if CONF_WITH_STE_INTERLACE
+        .extern _ste_lace               // screen.c
+        .extern _ste_lace_next
+        .extern _ste_lace_base
+#endif
         .extern _has_videl
         .extern _has_tt_shifter
         .extern _has_ste_shifter
@@ -328,6 +333,49 @@ is_ipl:
 
 _int_vbl:
         addq.l  #1, _frclock.w          // increase num of happened ints
+
+#if CONF_WITH_STE_INTERLACE
+// Interlaced STe modes (see screen.c): set the video base for the field now
+// being displayed, and select the other field for the next frame.  This is
+// done before the VBL semaphore check, because it is needed every frame:
+// a field shown with the wrong base shows the other field's lines.
+        tst.b   _ste_lace
+        jeq     vbl_no_lace
+        movem.l d0-d1, -(sp)
+        move.l  _ste_lace_base, d0
+        // the field displayed now was selected by the previous VBL; with
+        // its VSync delayed (bit set) the lines are drawn half a line
+        // higher, so it shows the upper (even) lines of the screen
+        move.b  _ste_lace_next, d1
+#if CONF_STE_INTERLACE_SWAP
+        eor.b   #1, d1
+#endif
+        jne     vbl_lace_upper
+        add.l   #160, d0                // lower (odd) lines: one line on
+vbl_lace_upper:
+        move.l  d0, d1
+        lsr.w   #8, d1
+        move.b  d1, 0xffff8203.w        // mid
+        swap    d1
+        move.b  d1, 0xffff8201.w        // high
+        move.b  d0, 0xffff820d.w        // low, after mid & high
+        // the other field next: YM2149 port A bit 6 drives the delay board
+        eor.b   #1, _ste_lace_next
+        move.w  sr, -(sp)
+        or.w    #0x0700, sr             // as for all other port A accesses
+        move.b  #14, 0xffff8800.w       // select port A
+        move.b  0xffff8800.w, d1
+        bclr    #6, d1
+        tst.b   _ste_lace_next
+        jeq     vbl_lace_bit
+        bset    #6, d1
+vbl_lace_bit:
+        move.b  d1, 0xffff8802.w
+        move.w  (sp)+, sr
+        movem.l (sp)+, d0-d1
+vbl_no_lace:
+#endif
+
 #ifdef __mcoldfire__
         move.l  d0, -(sp)               // ColdFire specific
         moveq   #0, d0
@@ -394,6 +442,13 @@ vbl_no_palette:
         move.l  _screenpt.w,d0
         jeq     vbl_no_screenpt
         move.l  d0,_v_bas_ad.w
+#if CONF_WITH_STE_INTERLACE
+        tst.b   _ste_lace
+        jeq     vbl_screenpt_hw
+        move.l  d0,_ste_lace_base           // interlaced: set per field above
+        jra     vbl_no_screenpt
+vbl_screenpt_hw:
+#endif
         // middle & high bytes of address are valid for all shifters
 #ifdef __mcoldfire__
         lsr.l   #8,d0

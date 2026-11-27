@@ -334,11 +334,13 @@ ret:
     return ret_value;
 }
 
-#if CONF_WITH_VIDEL
+#if CONF_WITH_VIDEL || CONF_WITH_STE_INTERLACE
 /*
  *  srealloc - Function 0x15 (Srealloc)
  *
  *  This system call (undocumented by Atari) was introduced in Falcon TOS.
+ *  EmuTOS also provides it on the STe for the interlaced resolutions
+ *  (CONF_WITH_STE_INTERLACE), which need twice the normal screen memory.
  *  It has two functions:
  *  'len' < 0:  returns the maximum amount of memory that could be used
  *              for the screen; on standard Atari systems, this is the
@@ -361,7 +363,7 @@ void *srealloc(long amount)
     LONG available;
     BOOL realloc;   /* TRUE iff reallocation is possible */
 
-    if (!has_videl)
+    if (!HAS_VIDEL && !HAS_STE_INTERLACE)
         return (void *)EINVFN;
 
     if (video_ram_size == 0)    /* unspecified */

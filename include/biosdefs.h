@@ -132,6 +132,16 @@ typedef void (*ETV_TIMER_T)(int ms); /* Type of BDOS Event Timer */
 #define MIN_REZ         ST_LOW          /* valid range (except that 5 isn't used) */
 #define MAX_REZ         TT_LOW
 
+/*
+ * EmuTOS extension: interlaced ST low/medium on the STe with the STINT VSync
+ * delay board (CONF_WITH_STE_INTERLACE).  Accepted by Setscreen() and saved
+ * in EMUDESK.INF; Getrez() still returns ST_LOW/ST_MEDIUM in these modes.
+ */
+#define ST_LOW_LACE     8               /* 320x400, 16 colours */
+#define ST_MEDIUM_LACE  9               /* 640x400, 4 colours */
+#define LACE_REZ_OFFSET ST_LOW_LACE     /* interlaced rez = ST rez + this */
+#define LACE_SCREEN_SIZE 64000L         /* 400 lines of 160 bytes */
+
 /* monitor types (from VgetMonitor()) */
 #define MON_MONO       0    /* ST monochrome */
 #define MON_COLOR      1    /* ST colour */

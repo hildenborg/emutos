@@ -1232,7 +1232,7 @@ static WORD desk_get_videomode(void)
     mode = get_videl_mode();
     if (!mode)                      /* i.e. not videl */
 #endif
-        mode = 0xff00 | Getrez();
+        mode = 0xff00 | logical_rez();  /* includes the interlaced ST modes */
 
 #endif /* MACHINE_AMIGA */
 

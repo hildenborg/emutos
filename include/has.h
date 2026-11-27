@@ -44,6 +44,14 @@ extern int has_videl;
   #define HAS_VIDEL 0
 #endif
 
+/* interlaced ST low/medium (STINT VSync delay board): a real STe only,
+ * not a TT or Falcon (they pass the STe shifter test too) */
+#if CONF_WITH_STE_INTERLACE
+  #define HAS_STE_INTERLACE (HAS_STE_SHIFTER && !HAS_TT_SHIFTER && !HAS_VIDEL)
+#else
+  #define HAS_STE_INTERLACE 0
+#endif
+
 #if CONF_WITH_NOVA
 extern int has_nova;    /* in nova.c */
   #define HAS_NOVA has_nova

@@ -37,14 +37,34 @@
 #include "amiga.h"
 #include "lisa.h"
 #include "nova.h"
+#include "psg.h"
 
 void detect_monitor_change(void);
 static void setphys(const UBYTE *addr);
 static ULONG calc_vram_size(void);
 
-#if CONF_WITH_VIDEL
+#if CONF_WITH_VIDEL || CONF_WITH_STE_INTERLACE
 LONG video_ram_size;        /* these are used by Srealloc() */
 void *video_ram_addr;
+#endif
+
+#if CONF_WITH_STE_INTERLACE
+/*
+ * Interlaced ST low/medium on the STe (ST_LOW_LACE, ST_MEDIUM_LACE).
+ *
+ * The screen is a linear buffer of 400 lines.  The STe line offset register
+ * skips every other line, so each field shows half of them; the VBL handler
+ * (vectors.S) sets the video base for each field: the buffer start for the
+ * upper lines, one line further for the lower ones.  It also sets YM2149
+ * port A bit 6 for the next field: the STINT VSync delay board then delays
+ * that field's VSync by half a line, which makes the display interlaced.
+ * The board samples the bit at the start of VSync, i.e. before the VBL
+ * interrupt that follows it, so a value written in a VBL applies to the
+ * next frame.
+ */
+UBYTE ste_lace;             /* interlace on (read by the VBL handler) */
+UBYTE ste_lace_next;        /* port A bit 6 written by the last VBL */
+const UBYTE *ste_lace_base; /* start of the 400-line screen */
 #endif
 
 #if CONF_WITH_ATARI_VIDEO
@@ -96,6 +116,13 @@ static WORD shifter_check_moderez(WORD moderez)
 
     return_rez = moderez & 0x00ff;
 
+#if CONF_WITH_STE_INTERLACE
+    /* interlaced modes need an STe; fall back to the plain mode */
+    if (((return_rez == ST_LOW_LACE) || (return_rez == ST_MEDIUM_LACE))
+     && !HAS_STE_INTERLACE)
+        return_rez -= LACE_REZ_OFFSET;
+#endif
+
     if (HAS_TT_SHIFTER) {
         if (return_rez == TT_HIGH)
             return_rez = TT_MEDIUM;
@@ -104,7 +131,7 @@ static WORD shifter_check_moderez(WORD moderez)
             return_rez = ST_LOW;
     }
 
-    return (return_rez==getrez())?0:(0xff00|return_rez);
+    return (return_rez==logical_rez())?0:(0xff00|return_rez);
 }
 
 static int shifter_rez_changeable(void)
@@ -434,6 +461,11 @@ void initialise_palette_registers(WORD rez,WORD mode)
 #if CONF_WITH_ATARI_VIDEO
 UWORD mask;
 
+#if CONF_WITH_STE_INTERLACE
+    if ((rez == ST_LOW_LACE) || (rez == ST_MEDIUM_LACE))
+        rez -= LACE_REZ_OFFSET;     /* same palette as the plain mode */
+#endif
+
     if (HAS_VIDEL || HAS_TT_SHIFTER || HAS_STE_SHIFTER)
         mask = 0x0fff;
     else
@@ -647,7 +679,7 @@ void screen_init_address(void)
     screen_start = balloc_stram(vram_size, TRUE);
 #endif /* CONF_VRAM_ADDRESS */
 
-#if CONF_WITH_VIDEL
+#if CONF_WITH_VIDEL || CONF_WITH_STE_INTERLACE
     video_ram_size = vram_size;     /* these are used by Srealloc() */
     video_ram_addr = screen_start;
 #endif
@@ -794,6 +826,11 @@ static void shifter_get_current_mode_info(UWORD *planes, UWORD *hz_rez, UWORD *v
     *planes = vmode_table[vmode].planes;
     *hz_rez = vmode_table[vmode].hz_rez;
     *vt_rez = vmode_table[vmode].vt_rez;
+
+#if CONF_WITH_STE_INTERLACE
+    if (ste_lace)
+        *vt_rez *= 2;           /* both fields */
+#endif
 }
 
 static void atari_get_current_mode_info(UWORD *planes, UWORD *hz_rez, UWORD *vt_rez)
@@ -899,6 +936,14 @@ void get_pixel_size(WORD *width,WORD *height)
 #else
     if (HAS_VIDEL || HAS_TT_SHIFTER)
         get_std_pixel_size(width,height);
+#if CONF_WITH_STE_INTERLACE
+    else if (ste_lace)
+    {
+        /* as ST low/medium, but the lines are half as high */
+        *width = (V_REZ_HZ >= 480) ? 169 : 338;
+        *height = 186;
+    }
+#endif
     else
     {
         /* ST TOS has its own set of magic numbers */
@@ -925,6 +970,11 @@ static const UBYTE *atari_physbase(void)
     }
 #endif
 
+#if CONF_WITH_STE_INTERLACE
+    if (ste_lace)   /* the hardware base alternates between the fields */
+        return ste_lace_base;
+#endif
+
     addr = *(volatile UBYTE *) VIDEOBASE_ADDR_HI;
     addr <<= 8;
     addr |= *(volatile UBYTE *) VIDEOBASE_ADDR_MID;
@@ -938,12 +988,62 @@ static const UBYTE *atari_physbase(void)
 
 static void atari_setphys(const UBYTE *addr)
 {
+#if CONF_WITH_STE_INTERLACE
+    if (ste_lace) {
+        ste_lace_base = addr;   /* the VBL handler sets the hardware */
+        return;
+    }
+#endif
+
     *(volatile UBYTE *) VIDEOBASE_ADDR_HI = ((ULONG) addr) >> 16;
     *(volatile UBYTE *) VIDEOBASE_ADDR_MID = ((ULONG) addr) >> 8;
 
     if (HAS_VIDEL || HAS_TT_SHIFTER || HAS_STE_SHIFTER)
         *(volatile UBYTE *) VIDEOBASE_ADDR_LOW = ((ULONG) addr);
 }
+
+#if CONF_WITH_STE_INTERLACE
+/* set or clear YM2149 port A bit 6, which drives the VSync delay board */
+static void ste_lace_porta(BOOL on)
+{
+    WORD old_sr;
+    UBYTE a;
+
+    old_sr = set_sr(0x2700);
+    PSG->control = PSG_PORT_A;
+    a = PSG->control;
+    PSG->data = on ? (a | 0x40) : (a & ~0x40);
+    set_sr(old_sr);
+}
+
+/* turn interlace on or off; the screen base is kept */
+static void ste_lace_set(BOOL on)
+{
+    const UBYTE *base = atari_physbase();
+    WORD old_sr;
+
+    if (on == ste_lace)
+        return;
+
+    old_sr = set_sr(0x2700);
+    if (on) {
+        ste_lace_base = base;
+        ste_lace_next = 0;
+        /* skip the other field's line: 80 words = one 160-byte line */
+        *(volatile UBYTE *)STE_LINE_OFFSET = 80;
+        *(volatile UBYTE *)STE_HORZ_SCROLL = 0;
+        ste_lace = 1;
+    } else {
+        ste_lace = 0;
+        *(volatile UBYTE *)STE_LINE_OFFSET = 0;
+        atari_setphys(base);
+    }
+    set_sr(old_sr);
+
+    if (!on)
+        ste_lace_porta(FALSE);  /* leave VSync undelayed */
+}
+#endif /* CONF_WITH_STE_INTERLACE */
 
 static WORD atari_getrez(void)
 {
@@ -1008,8 +1108,18 @@ static void atari_setrez(WORD rez, WORD videlmode)
     }
 #endif
     else if (rez < 3) {         /* ST resolution */
+#if CONF_WITH_STE_INTERLACE
+        if (HAS_STE_INTERLACE)
+            ste_lace_set(FALSE);
+#endif
         *(volatile UBYTE *)ST_SHIFTER = sshiftmod = rez;
     }
+#if CONF_WITH_STE_INTERLACE
+    else if (HAS_STE_INTERLACE && ((rez == ST_LOW_LACE) || (rez == ST_MEDIUM_LACE))) {
+        *(volatile UBYTE *)ST_SHIFTER = sshiftmod = rez - LACE_REZ_OFFSET;
+        ste_lace_set(TRUE);
+    }
+#endif
 }
 
 static WORD atari_setcolor(WORD colorNum, WORD color)
@@ -1073,6 +1183,22 @@ UBYTE *logbase(void)
     return v_bas_ad;
 }
 
+/*
+ * the resolution as used by the desktop and EMUDESK.INF: as Getrez(), but
+ * ST_LOW_LACE/ST_MEDIUM_LACE in the interlaced modes.  callable in user mode.
+ */
+WORD logical_rez(void)
+{
+    WORD rez = Getrez();
+
+#if CONF_WITH_STE_INTERLACE
+    if (ste_lace)
+        rez += LACE_REZ_OFFSET;
+#endif
+
+    return rez;
+}
+
 WORD getrez(void)
 {
 #if CONF_WITH_ATARI_VIDEO
@@ -1118,8 +1244,32 @@ WORD setscreen(UBYTE *logLoc, const UBYTE *physLoc, WORD rez, WORD videlmode)
 
     /* return error for requests for invalid resolutions */
     if ((rez < MIN_REZ) || (rez > MAX_REZ)) {
-        return -1;
+#if CONF_WITH_STE_INTERLACE
+        if (!HAS_STE_INTERLACE || ((rez != ST_LOW_LACE) && (rez != ST_MEDIUM_LACE)))
+#endif
+            return -1;
     }
+
+#if CONF_WITH_STE_INTERLACE
+    /*
+     * the interlaced modes need 400 lines of screen memory.  as on the
+     * Falcon, if the caller doesn't supply the screen, grow the system
+     * screen into the free memory below it.
+     */
+    if ((rez == ST_LOW_LACE) || (rez == ST_MEDIUM_LACE)) {
+        if ((LONG)physLoc <= 0) {
+            if (video_ram_size < LACE_SCREEN_SIZE + EXTRA_VRAM_SIZE) {
+                UBYTE *addr = (UBYTE *)Srealloc(LACE_SCREEN_SIZE);
+                if (!addr)          /* Srealloc() failed */
+                    return -1;
+                KDEBUG(("screen realloc'd to %p\n", addr));
+                if ((LONG)logLoc <= 0)
+                    v_bas_ad = addr;
+                setphys(addr);
+            }
+        }
+    }
+#endif
 
 #if CONF_WITH_VIDEL
     /*

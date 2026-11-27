@@ -37,6 +37,7 @@
 #include "has.h"                /* for has_videl etc */
 #include "biosdefs.h"
 #include "biosext.h"
+#include "nls.h"
 
 
 #if CONF_WITH_TT_SHIFTER
@@ -84,6 +85,48 @@ static const WORD falconmode_from_button[] =        /*     VGA           RGB    
 
 #endif /* CONF_WITH_VIDEL */
 
+#if CONF_WITH_STE_INTERLACE
+/*
+ *  change_ste_rez(): change desktop ST resolution on an STe that supports
+ *  the interlaced modes: first low or medium, then interlace off or on
+ *  returns:    0   user cancelled change
+ *              1   user wants to change; newres is updated with new resolution.
+ */
+static int change_ste_rez(WORD *newres)
+{
+    WORD oldres, rez;
+    WORD button;
+
+    oldres = logical_rez();
+
+    button = form_alert(((oldres == ST_MEDIUM) || (oldres == ST_MEDIUM_LACE)) ? 2 : 1,
+                        _("[2][Desktop resolution:][Low|Medium|Cancel]"));
+    if (button == 3)
+        return 0;
+    rez = (button == 1) ? ST_LOW : ST_MEDIUM;
+
+    button = form_alert((oldres >= LACE_REZ_OFFSET) ? 2 : 1,
+                        _("[2][Interlace? It doubles the|number of lines and needs|"
+                          "the VSync delay board.][Off|On|Cancel]"));
+    if (button == 3)
+        return 0;
+    if (button == 2)
+        rez += LACE_REZ_OFFSET;
+
+    if (rez == oldres)          /* no change */
+        return 0;
+
+    /* the interlaced modes need twice the screen memory */
+    if ((rez >= LACE_REZ_OFFSET) && (Srealloc(-1L) < LACE_SCREEN_SIZE)) {
+        malloc_fail_alert();
+        return 0;
+    }
+
+    *newres = rez;
+    return 1;
+}
+#endif
+
 /*
  *  change_st_rez(): change desktop ST resolution
  *  returns:    0   user cancelled change
@@ -91,6 +134,11 @@ static const WORD falconmode_from_button[] =        /*     VGA           RGB    
  */
 static int change_st_rez(WORD *newres)
 {
+#if CONF_WITH_STE_INTERLACE
+    if (HAS_STE_INTERLACE)
+        return change_ste_rez(newres);
+#endif
+
     if (fun_alert(1,STRESOL) != 1)
         return 0;
 

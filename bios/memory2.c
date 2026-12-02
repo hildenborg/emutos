@@ -94,6 +94,11 @@ void ttram_detect(void)
     if (ramvalid == RAMVALID_MAGIC)
     {
         /* Previous TT-RAM settings were valid. */
+#if CONF_TTRAM_SIZE
+        /* A fixed size also limits a larger value left by an earlier OS */
+        if (ramtop > TTRAM_START + CONF_TTRAM_SIZE)
+            ramtop = TTRAM_START + CONF_TTRAM_SIZE;
+#endif
         if (ramtop != NULL)
         {
             /* There was some TT-RAM. Be sure it is still valid.

@@ -410,6 +410,16 @@
 # ifndef DETECT_NATIVE_FEATURES
 #  define DETECT_NATIVE_FEATURES 0
 # endif
+/*
+ * The TF536 SDRAM is $01000000-$04FFFFFF, and its top 512 KB is where the
+ * ROM shadow keeps its copy of the OS, so only $01000000-$04F7FFFF is
+ * TT-RAM. It must not be probed: the card passes other addresses above
+ * $0500FFFF to the motherboard on A1-A23, so the probe would find ST-RAM
+ * again and count it as TT-RAM.
+ */
+# ifndef CONF_TTRAM_SIZE
+#  define CONF_TTRAM_SIZE (63UL*1024*1024 + 512UL*1024)
+# endif
 #endif
 
 /*
